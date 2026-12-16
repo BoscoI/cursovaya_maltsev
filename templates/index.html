@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <title>Сравнение алгоритмов кластеризации</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #121212; color: #e0e0e0; padding-top: 2rem; }
+        .card { background-color: #1e1e1e; box-shadow: 0 8px 24px rgba(0,0,0,0.5); border: 1px solid #333; border-radius: 10px; overflow: hidden;}
+        .bg-custom-teal { background-color: #008080 !important; }
+        .text-custom-teal { color: #00a8a8 !important; }
+        .form-range::-webkit-slider-runnable-track { background-color: #333; }
+        .form-range::-webkit-slider-thumb { background-color: #00a8a8; box-shadow: 0 0 10px rgba(0, 168, 168, 0.5); }
+        .form-range::-moz-range-thumb { background-color: #00a8a8; box-shadow: 0 0 10px rgba(0, 168, 168, 0.5); }
+        #resultImage { max-width: 100%; height: auto; border-radius: 8px; display: none; border: 1px solid #444; margin-top: 15px; background-color: #fff; }
+        #loader { display: none; }
+        .list-group-item { background-color: #252525; border-color: #333; color: #e0e0e0; }
+        .value-display { font-size: 1.4rem; font-weight: bold; color: #00a8a8; text-shadow: 0 0 8px rgba(0, 168, 168, 0.3); }
+        .slider-container { margin-top: 10px; padding-bottom: 10px; }
+        
+        /* Стили для выпадающего списка */
+        .form-select { background-color: #252525; color: #e0e0e0; border: 1px solid #444; }
+        .form-select:focus { background-color: #2a2a2a; color: #fff; border-color: #00a8a8; box-shadow: 0 0 0 0.25rem rgba(0, 168, 168, 0.25); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-custom-teal text-white text-center py-3">
+                    <h4 class="mb-0">Сравнение алгоритмов кластеризации</h4>
+                    <small class="text-white-50">Louvain | LPA | Leiden</small>
+                </div>
+                <div class="card-body p-4">
+                    
+                    <!-- Выбор алгоритма -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold text-light">Выберите алгоритм:</label>
+                        <select class="form-select form-select-lg" id="algorithmSelect">
+                            <option value="louvain" selected>Алгоритм Лувена</option>
+                            <option value="lpa">Алгоритм Распространения меток</option>
+                            <option value="leiden">Алгоритм Лейдена</option>
+                        </select>
+                    </div>
+
+                    <!-- Блок управления -->
+                    <div class="row mb-4">
+                        <div class="col-md-6 mb-4 mb-md-0">
+                            <label class="form-label fw-bold text-light">Кол-во вершин (N):</label>
+                            <div class="d-flex justify-content-between align-items-end">
+                                <span id="nodesValue" class="value-display">1000</span>
+                            </div>
+                            <div class="slider-container">
+                                <input type="range" class="form-range" id="nodesSlider" min="100" max="3000" step="100" value="1000">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-light">Средняя степень:</label>
+                            <div class="d-flex justify-content-between align-items-end">
+                                <span id="degreeValue" class="value-display">8</span>
+                            </div>
+                            <div class="slider-container">
+                                <input type="range" class="form-range" id="degreeSlider" min="2" max="20" step="1" value="8">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Индикатор загрузки -->
+                    <div id="loader" class="text-center mt-4">
+                        <div class="spinner-border text-custom-teal" role="status"></div>
+                        <p class="mt-2 text-muted">Расчет на сервере...</p>
+                    </div>
+
+                    <!-- Блок с результатами -->
+                    <div id="resultBlock" class="mt-4" style="display:none;">
+                        <h5 class="border-bottom border-secondary pb-2 mb-3 text-light">Результаты: <span id="currentAlgorithm" class="text-custom-teal"></span></h5>
+                        
+                        <ul class="list-group mb-3 shadow-sm">
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                Найдено кластеров: <span class="badge bg-custom-teal rounded-pill" id="clustersCount">0</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                Модулярность (Качество): <span class="badge bg-success rounded-pill" id="modularityScore">0</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                Время работы (сек): <span class="badge bg-secondary rounded-pill" id="timeSpent">0</span>
+                            </li>
+                        </ul>
+                        
+                        <img id="resultImage" src="" alt="Граф" class="img-fluid shadow-sm">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const nodesSlider = document.getElementById('nodesSlider');
+    const degreeSlider = document.getElementById('degreeSlider');
+    const algorithmSelect = document.getElementById('algorithmSelect');
+    const nodesValue = document.getElementById('nodesValue');
+    const degreeValue = document.getElementById('degreeValue');
+    
+    let debounceTimer;
+
+    async function fetchClusterData() {
+        const nodes = nodesSlider.value;
+        const degree = degreeSlider.value;
+        const algorithm = algorithmSelect.value;
+        
+        document.getElementById('loader').style.display = 'block';
+        document.getElementById('resultBlock').style.display = 'none';
+
+        try {
+            const response = await fetch('/api/cluster', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    nodes: parseInt(nodes), 
+                    degree: parseInt(degree),
+                    algorithm: algorithm
+                })
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                document.getElementById('currentAlgorithm').innerText = "(" + data.algorithm_name + ")";
+                document.getElementById('clustersCount').innerText = data.clusters;
+                document.getElementById('modularityScore').innerText = data.modularity.toFixed(4);
+                document.getElementById('timeSpent').innerText = data.time.toFixed(4);
+                
+                const img = document.getElementById('resultImage');
+                img.src = 'data:image/png;base64,' + data.image;
+                img.style.display = 'block';
+                
+                document.getElementById('resultBlock').style.display = 'block';
+            } else {
+                alert('Ошибка: ' + data.error);
+            }
+        } catch (error) {
+            console.error(error);
+            alert('Ошибка соединения с сервером. Убедитесь, что сервер запущен.');
+        } finally {
+            document.getElementById('loader').style.display = 'none';
+        }
+    }
+
+    function handleSliderChange() {
+        nodesValue.innerText = nodesSlider.value;
+        degreeValue.innerText = degreeSlider.value;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(fetchClusterData, 400);
+    }
+
+    // Обработчик изменения ползунков
+    nodesSlider.addEventListener('input', handleSliderChange);
+    degreeSlider.addEventListener('input', handleSliderChange);
+    
+    // Обработчик смены алгоритма (запускает расчет сразу)
+    algorithmSelect.addEventListener('change', fetchClusterData);
+
+    // Первый запуск при загрузке
+    window.addEventListener('DOMContentLoaded', fetchClusterData);
+</script>
+</body>
+</html>
